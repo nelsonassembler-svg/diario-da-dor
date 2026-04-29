@@ -1,0 +1,20 @@
+{
+  "name": "Diário da Dor",
+  "short_name": "Diário da Dor",
+  "description": "Acompanhamento diário de dor para pacientes com fibromialgia",
+  "lang": "pt-BR",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF6F0",
+  "theme_color": "#A95821",
+  "categories": ["health", "medical", "lifestyle"],
+  "icons": [
+    {
+      "src": "icone.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

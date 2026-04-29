@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  DIÁRIO DA DOR — App completo (Telas 1, 2 e 3)
+  Versão integrada com navegação · 29/04/2026
+  Autor: Nelson Tomaz
+
+  ESTRUTURA DESTE ARQUIVO:
+    1) <head>   → estilos (CSS)
+    2) <body>   → as 3 telas em <section> separadas
+    3) <script> → lógica de cada tela + navegação + PDF
+
+  Como funciona:
+    - Tela 1 "Hoje"      → registrar dor, locais, sono, ânimo
+    - Tela 2 "Histórico" → ver últimos registros e gráfico
+    - Tela 3 "Relatório" → gerar PDF para levar ao médico
+
+  Os dados ficam salvos no celular (localStorage).
+  ============================================================
+-->
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#A95821">
+  <title>Diário da Dor</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="icone.svg">
+
+  <!-- jsPDF é a biblioteca que cria os PDFs. Vem de uma CDN gratuita. -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    /* ============================================================
+       CORES — paleta do Nelson
+       ============================================================ */
+    :root {
+      --terracota: #A95821;
+      --oliva:     #757050;
+      --dourado:   #C98A42;
+      --creme:     #FAF6F0;
+      --bege:      #EFE7D8;
+      --carvao:    #2D2A24;
+      --branco:    #FFFFFF;
+      --verde-leve: #8FA68E;
+      --vermelho-leve: #C56850;
+      --cinza-claro: #E8E1D0;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--creme);
+      color: var(--carvao);
+      font-size: 17px;
+      line-height: 1.5;
+      min-height: 100vh;
+      padding-bottom: 80px; /* espaço para a barra de navegação */
+    }
+
+    /* ============================================================
+       CABEÇALHO
+       ============================================================ */
+    header {
+      background: linear-gradient(135deg, var(--terracota), var(--dourado));
+      color: var(--branco);
+      padding: 22px 20px;
+      text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    header h1 { font-size: 1.4em; font-weight: 700; }
+    header .data { font-size: 0.95em; opacity: 0.92; margin-top: 4px; }
+
+    main {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 24px 20px;
+    }
+
+    /* As telas começam escondidas; a ativa recebe a classe .ativa */
+    .tela { display: none; }
+    .tela.ativa { display: block; }
+
+    h2.tela-titulo {
+      color: var(--terracota);
+      font-size: 1.35em;
+      margin-bottom: 6px;
+      text-align: center;
+    }
+    .subtitulo {
+      color: var(--oliva);
+      text-align: center;
+      margin-bottom: 22px;
+      font-size: 0.95em;
+    }
+
+    .bloco {
+      background: var(--branco);
+      border-radius: 12px;
+      padding: 22px 20px;
+      margin-bottom: 18px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.05);
+    }
+    .bloco h3 {
+      color: var(--terracota);
+      font-size: 1.1em;
+      margin-bottom: 14px;
+    }
+
+    /* ============================================================
+       TELA 1 — Componentes
+       ============================================================ */
+    .escala-dor { text-align: center; }
+    .numero-dor {
+      font-size: 4em; font-weight: 700;
+      color: var(--terracota); line-height: 1;
+      transition: color 0.2s;
+    }
+    .descricao-dor {
+      color: var(--oliva); font-size: 0.95em;
+      margin-bottom: 16px; min-height: 22px;
+    }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      width: 100%; height: 14px; border-radius: 7px;
+      background: linear-gradient(90deg, var(--verde-leve) 0%, var(--dourado) 50%, var(--vermelho-leve) 100%);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--branco); border: 4px solid var(--terracota);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    input[type="range"]::-moz-range-thumb {
+      width: 36px; height: 36px; border-radius: 50%;
+      background: var(--branco); border: 4px solid var(--terracota);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    .escala-numeros {
+      display: flex; justify-content: space-between;
+      margin-top: 8px; padding: 0 4px;
+      color: var(--oliva); font-size: 0.85em;
+    }
+
+    .grade-locais {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    }
+    .botao-local {
+      background: var(--bege); border: 2px solid transparent;
+      color: var(--carvao); padding: 14px 12px; border-radius: 10px;
+      font-size: 1em; font-weight: 500; cursor: pointer;
+      transition: all 0.2s; font-family: inherit;
+    }
+    .botao-local.ativo {
+      background: var(--terracota); color: var(--branco);
+      border-color: var(--terracota);
+      box-shadow: 0 2px 6px rgba(169,88,33,0.3);
+    }
+
+    .grade-tres {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+    }
+    .botao-opcao {
+      background: var(--bege); border: 2px solid transparent;
+      padding: 18px 8px; border-radius: 10px; cursor: pointer;
+      transition: all 0.2s; text-align: center; font-family: inherit;
+    }
+    .botao-opcao .icone { font-size: 1.8em; display: block; margin-bottom: 4px; }
+    .botao-opcao .rotulo { font-size: 0.9em; color: var(--carvao); font-weight: 500; }
+    .botao-opcao.ativo { background: var(--terracota); border-color: var(--terracota); }
+    .botao-opcao.ativo .rotulo { color: var(--branco); }
+
+    .botao-acao {
+      display: block; width: 100%;
+      background: var(--terracota); color: var(--branco);
+      border: none; padding: 18px; border-radius: 12px;
+      font-size: 1.1em; font-weight: 700; cursor: pointer;
+      transition: background 0.2s; font-family: inherit;
+      margin-top: 10px;
+    }
+    .botao-acao:hover { background: #8B4818; }
+    .botao-acao:active { transform: scale(0.98); }
+    .botao-acao.secundario {
+      background: var(--branco); color: var(--terracota);
+      border: 2px solid var(--terracota);
+    }
+
+    /* ============================================================
+       TELA 2 — Histórico e gráfico
+       ============================================================ */
+    .estatisticas {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--branco); border-radius: 10px;
+      padding: 14px 8px; text-align: center;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+    }
+    .stat-num { font-size: 1.6em; font-weight: 700; color: var(--terracota); display: block; }
+    .stat-rotulo { font-size: 0.75em; color: var(--oliva); margin-top: 2px; }
+
+    .grafico-svg { width: 100%; height: 160px; }
+    .grafico-vazio {
+      text-align: center; color: var(--oliva);
+      padding: 40px 20px; font-style: italic;
+    }
+
+    .lista-registros { list-style: none; }
+    .item-registro {
+      background: var(--branco); border-radius: 10px;
+      padding: 14px 16px; margin-bottom: 10px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.04);
+      display: flex; align-items: center; gap: 14px;
+    }
+    .item-bolinha {
+      width: 44px; height: 44px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--branco); font-weight: 700; font-size: 1.1em;
+      flex-shrink: 0;
+    }
+    .item-info { flex: 1; min-width: 0; }
+    .item-data { font-weight: 600; color: var(--carvao); font-size: 0.95em; }
+    .item-detalhes { font-size: 0.85em; color: var(--oliva); margin-top: 2px; word-wrap: break-word; }
+
+    .lista-vazia {
+      text-align: center; padding: 40px 20px;
+      background: var(--branco); border-radius: 10px;
+      color: var(--oliva); font-style: italic;
+    }
+
+    /* ============================================================
+       TELA 3 — Relatório PDF
+       ============================================================ */
+    .selecao-periodo {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+      margin-bottom: 12px;
+    }
+    .botao-periodo {
+      background: var(--bege); border: 2px solid transparent;
+      padding: 12px 6px; border-radius: 10px;
+      font-size: 0.95em; font-weight: 500; cursor: pointer;
+      transition: all 0.2s; font-family: inherit;
+    }
+    .botao-periodo.ativo {
+      background: var(--terracota); color: var(--branco);
+      border-color: var(--terracota);
+    }
+    .campo-input {
+      width: 100%; padding: 12px; border-radius: 8px;
+      border: 2px solid var(--cinza-claro); font-size: 1em;
+      font-family: inherit; margin-top: 6px;
+    }
+    .campo-input:focus { border-color: var(--terracota); outline: none; }
+    .label-campo {
+      font-size: 0.9em; color: var(--oliva);
+      margin-bottom: 4px; display: block;
+    }
+
+    /* ============================================================
+       BARRA DE NAVEGAÇÃO INFERIOR
+       ============================================================ */
+    .nav-inferior {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: var(--branco);
+      box-shadow: 0 -2px 10px rgba(0,0,0,0.08);
+      display: flex; z-index: 100;
+    }
+    .nav-botao {
+      flex: 1; padding: 12px 8px;
+      background: none; border: none; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center;
+      gap: 4px; font-family: inherit;
+      color: var(--oliva); transition: color 0.2s;
+      border-top: 3px solid transparent;
+    }
+    .nav-botao .nav-icone { font-size: 1.4em; }
+    .nav-botao .nav-rotulo { font-size: 0.75em; font-weight: 600; }
+    .nav-botao.ativo {
+      color: var(--terracota);
+      border-top-color: var(--terracota);
+    }
+
+    /* Mensagem flutuante de confirmação */
+    .mensagem-ok {
+      position: fixed; top: 80px; left: 50%;
+      transform: translateX(-50%);
+      background: var(--verde-leve); color: var(--branco);
+      padding: 14px 28px; border-radius: 30px; font-weight: 600;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+      opacity: 0; pointer-events: none;
+      transition: opacity 0.3s; z-index: 200;
+    }
+    .mensagem-ok.visivel { opacity: 1; }
+    .mensagem-ok.erro { background: var(--vermelho-leve); }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>Diário da Dor</h1>
+    <div class="data" id="data-hoje">Carregando...</div>
+  </header>
+
+  <main>
+
+    <!-- =====================================================
+         TELA 1 · HOJE
+         ===================================================== -->
+    <section class="tela ativa" id="tela-hoje">
+      <h2 class="tela-titulo">Como você está hoje?</h2>
+      <p class="subtitulo">Registre como está se sentindo. Leva 1 minuto.</p>
+
+      <div class="bloco escala-dor">
+        <h3>Qual é o seu nível de dor agora?</h3>
+        <div class="numero-dor" id="numero-dor">5</div>
+        <div class="descricao-dor" id="descricao-dor">Dor moderada</div>
+        <input type="range" min="0" max="10" value="5" id="slider-dor">
+        <div class="escala-numeros">
+          <span>0 — sem dor</span>
+          <span>10 — insuportável</span>
+        </div>
+      </div>
+
+      <div class="bloco">
+        <h3>Onde está doendo? (pode marcar várias)</h3>
+        <div class="grade-locais" id="grade-locais"></div>
+      </div>
+
+      <div class="bloco">
+        <h3>Como você dormiu esta noite?</h3>
+        <div class="grade-tres" id="grade-sono">
+          <button class="botao-opcao" data-valor="mal"><span class="icone">😴</span><span class="rotulo">Mal</span></button>
+          <button class="botao-opcao" data-valor="razoavel"><span class="icone">😐</span><span class="rotulo">Razoável</span></button>
+          <button class="botao-opcao" data-valor="bem"><span class="icone">😊</span><span class="rotulo">Bem</span></button>
+        </div>
+      </div>
+
+      <div class="bloco">
+        <h3>Como está o seu ânimo?</h3>
+        <div class="grade-tres" id="grade-animo">
+          <button class="botao-opcao" data-valor="dificil"><span class="icone">😔</span><span class="rotulo">Difícil</span></button>
+          <button class="botao-opcao" data-valor="neutro"><span class="icone">😶</span><span class="rotulo">Neutro</span></button>
+          <button class="botao-opcao" data-valor="melhor"><span class="icone">🌤️</span><span class="rotulo">Melhor</span></button>
+        </div>
+      </div>
+
+      <button class="botao-acao" id="botao-salvar">Salvar registro de hoje</button>
+    </section>
+
+    <!-- =====================================================
+         TELA 2 · HISTÓRICO
+         ===================================================== -->
+    <section class="tela" id="tela-historico">
+      <h2 class="tela-titulo">Seu histórico</h2>
+      <p class="subtitulo">Veja como você esteve nos últimos dias</p>
+
+      <div class="estatisticas" id="estatisticas">
+        <!-- preenchido pelo JS -->
+      </div>
+
+      <div class="bloco">
+        <h3>Evolução da dor (últimos 14 dias)</h3>
+        <div id="container-grafico"></div>
+      </div>
+
+      <div class="bloco">
+        <h3>Registros recentes</h3>
+        <div id="container-lista"></div>
+      </div>
+    </section>
+
+    <!-- =====================================================
+         TELA 3 · RELATÓRIO PDF
+         ===================================================== -->
+    <section class="tela" id="tela-relatorio">
+      <h2 class="tela-titulo">Relatório para o médico</h2>
+      <p class="subtitulo">Gere um PDF com seus dados para levar à consulta</p>
+
+      <div class="bloco">
+        <h3>Seus dados pessoais</h3>
+        <label class="label-campo" for="campo-nome">Nome completo</label>
+        <input type="text" id="campo-nome" class="campo-input" placeholder="Seu nome">
+
+        <div style="margin-top: 14px;">
+          <label class="label-campo" for="campo-medico">Nome do médico (opcional)</label>
+          <input type="text" id="campo-medico" class="campo-input" placeholder="Dr. ou Dra.">
+        </div>
+      </div>
+
+      <div class="bloco">
+        <h3>Período do relatório</h3>
+        <div class="selecao-periodo" id="selecao-periodo">
+          <button class="botao-periodo ativo" data-dias="7">7 dias</button>
+          <button class="botao-periodo" data-dias="30">30 dias</button>
+          <button class="botao-periodo" data-dias="90">90 dias</button>
+        </div>
+        <p style="font-size:0.85em; color: var(--oliva); margin-top: 10px;">
+          O relatório vai conter: resumo estatístico, gráfico de evolução
+          e tabela detalhada de cada dia.
+        </p>
+      </div>
+
+      <button class="botao-acao" id="botao-gerar-pdf">Gerar PDF</button>
+      <button class="botao-acao secundario" id="botao-dados-exemplo" style="margin-top: 10px;">
+        Carregar dados de exemplo (para testar)
+      </button>
+      <button class="botao-acao secundario" id="botao-limpar" style="margin-top: 10px; color: var(--vermelho-leve); border-color: var(--vermelho-leve);">
+        Apagar todos os registros
+      </button>
+    </section>
+
+  </main>
+
+  <!-- BARRA DE NAVEGAÇÃO INFERIOR -->
+  <nav class="nav-inferior">
+    <button class="nav-botao ativo" data-tela="tela-hoje">
+      <span class="nav-icone">📝</span>
+      <span class="nav-rotulo">Hoje</span>
+    </button>
+    <button class="nav-botao" data-tela="tela-historico">
+      <span class="nav-icone">📊</span>
+      <span class="nav-rotulo">Histórico</span>
+    </button>
+    <button class="nav-botao" data-tela="tela-relatorio">
+      <span class="nav-icone">📄</span>
+      <span class="nav-rotulo">Relatório</span>
+    </button>
+  </nav>
+
+  <div class="mensagem-ok" id="mensagem-ok">✓ Registro salvo!</div>
+
+  <!-- ============================================================
+       JAVASCRIPT
+       ============================================================ -->
+  <script>
+
+    // ========================================================
+    // FUNÇÕES UTILITÁRIAS — usadas em várias telas
+    // ========================================================
+
+    const CHAVE_STORAGE = 'diario-dor';
+
+    // Pega todos os registros salvos (ou lista vazia)
+    function carregarRegistros() {
+      const dados = localStorage.getItem(CHAVE_STORAGE);
+      return dados ? JSON.parse(dados) : [];
+    }
+
+    // Salva a lista inteira de registros
+    function salvarRegistros(lista) {
+      localStorage.setItem(CHAVE_STORAGE, JSON.stringify(lista));
+    }
+
+    // Formata data como dd/mm/aaaa
+    function formatarData(d) {
+      const dia = String(d.getDate()).padStart(2, '0');
+      const mes = String(d.getMonth() + 1).padStart(2, '0');
+      const ano = d.getFullYear();
+      return dia + '/' + mes + '/' + ano;
+    }
+
+    // Converte "dd/mm/aaaa" de volta em objeto Date
+    function dataParaObjeto(textoData) {
+      const partes = textoData.split('/');
+      return new Date(parseInt(partes[2]), parseInt(partes[1]) - 1, parseInt(partes[0]));
+    }
+
+    // Cor do nível de dor (mesma escala usada em todo o app)
+    function corPorNivel(n) {
+      if (n <= 3) return '#8FA68E';
+      if (n <= 6) return '#C98A42';
+      if (n <= 8) return '#A95821';
+      return '#C56850';
+    }
+
+    function mostrarMensagem(texto, ehErro) {
+      const msg = document.getElementById('mensagem-ok');
+      msg.textContent = texto;
+      msg.classList.toggle('erro', !!ehErro);
+      msg.classList.add('visivel');
+      setTimeout(function() { msg.classList.remove('visivel'); }, 2200);
+    }
+
+    // ========================================================
+    // CABEÇALHO — data de hoje
+    // ========================================================
+    function atualizarDataCabecalho() {
+      const hoje = new Date();
+      const dias = ['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado'];
+      document.getElementById('data-hoje').textContent =
+        dias[hoje.getDay()] + ' · ' + formatarData(hoje);
+    }
+    atualizarDataCabecalho();
+
+    // ========================================================
+    // NAVEGAÇÃO ENTRE AS 3 TELAS
+    // ========================================================
+    document.querySelectorAll('.nav-botao').forEach(function(botao) {
+      botao.addEventListener('click', function() {
+        const idTela = this.dataset.tela;
+        // Esconde todas, mostra a escolhida
+        document.querySelectorAll('.tela').forEach(function(t) { t.classList.remove('ativa'); });
+        document.getElementById(idTela).classList.add('ativa');
+        // Marca o botão ativo
+        document.querySelectorAll('.nav-botao').forEach(function(b) { b.classList.remove('ativo'); });
+        this.classList.add('ativo');
+        // Quando vai para o histórico, recalcula
+        if (idTela === 'tela-historico') renderizarHistorico();
+        // Rola a tela para o topo
+        window.scrollTo(0, 0);
+      });
+    });
+
+    // ========================================================
+    // TELA 1 — HOJE
+    // ========================================================
+    const slider = document.getElementById('slider-dor');
+    const numeroDor = document.getElementById('numero-dor');
+    const descricaoDor = document.getElementById('descricao-dor');
+
+    const descricoes = [
+      'Sem dor', 'Dor muito leve', 'Dor leve', 'Dor leve, mas presente',
+      'Dor moderada-leve', 'Dor moderada', 'Dor moderada-forte',
+      'Dor forte', 'Dor muito forte', 'Dor severa', 'Dor insuportável'
+    ];
+
+    slider.addEventListener('input', function() {
+      const v = parseInt(this.value);
+      numeroDor.textContent = v;
+      numeroDor.style.color = corPorNivel(v);
+      descricaoDor.textContent = descricoes[v];
+    });
+
+    // Botões de "onde dói"
+    const locaisDeDor = [
+      'Cabeça', 'Pescoço', 'Ombros', 'Braços',
+      'Mãos', 'Costas', 'Lombar', 'Quadril',
+      'Pernas', 'Joelhos', 'Pés', 'Corpo todo'
+    ];
+    const grade = document.getElementById('grade-locais');
+    locaisDeDor.forEach(function(local) {
+      const b = document.createElement('button');
+      b.className = 'botao-local';
+      b.textContent = local;
+      b.dataset.local = local;
+      b.addEventListener('click', function() { this.classList.toggle('ativo'); });
+      grade.appendChild(b);
+    });
+
+    // Função genérica para botões de seleção única (sono e ânimo)
+    function configurarSelecaoUnica(idGrade) {
+      const botoes = document.querySelectorAll('#' + idGrade + ' .botao-opcao');
+      botoes.forEach(function(b) {
+        b.addEventListener('click', function() {
+          botoes.forEach(function(o) { o.classList.remove('ativo'); });
+          this.classList.add('ativo');
+        });
+      });
+    }
+    configurarSelecaoUnica('grade-sono');
+    configurarSelecaoUnica('grade-animo');
+
+    // Limpa o formulário depois de salvar
+    function limparFormulario() {
+      slider.value = 5;
+      slider.dispatchEvent(new Event('input'));
+      document.querySelectorAll('.botao-local.ativo').forEach(function(b) { b.classList.remove('ativo'); });
+      document.querySelectorAll('.botao-opcao.ativo').forEach(function(b) { b.classList.remove('ativo'); });
+    }
+
+    document.getElementById('botao-salvar').addEventListener('click', function() {
+      const locaisAtivos = [];
+      document.querySelectorAll('.botao-local.ativo').forEach(function(b) {
+        locaisAtivos.push(b.dataset.local);
+      });
+      const sono = document.querySelector('#grade-sono .botao-opcao.ativo');
+      const animo = document.querySelector('#grade-animo .botao-opcao.ativo');
+
+      const agora = new Date();
+      const registro = {
+        data: formatarData(agora),
+        hora: String(agora.getHours()).padStart(2,'0') + ':' + String(agora.getMinutes()).padStart(2,'0'),
+        timestamp: agora.getTime(),
+        nivelDor: parseInt(slider.value),
+        locais: locaisAtivos,
+        sono: sono ? sono.dataset.valor : null,
+        animo: animo ? animo.dataset.valor : null
+      };
+
+      const registros = carregarRegistros();
+      registros.push(registro);
+      salvarRegistros(registros);
+
+      mostrarMensagem('✓ Registro salvo!');
+      limparFormulario();
+    });
+
+    // ========================================================
+    // TELA 2 — HISTÓRICO
+    // ========================================================
+    function renderizarHistorico() {
+      const registros = carregarRegistros();
+
+      // -------- Estatísticas (3 cards no topo) --------
+      const containerStats = document.getElementById('estatisticas');
+      if (registros.length === 0) {
+        containerStats.innerHTML = '<div class="lista-vazia" style="grid-column: 1/-1;">Nenhum registro ainda</div>';
+      } else {
+        const ultimos30 = registros.filter(function(r) {
+          return r.timestamp > Date.now() - 30 * 24 * 60 * 60 * 1000;
+        });
+        const media = ultimos30.length
+          ? (ultimos30.reduce(function(s, r) { return s + r.nivelDor; }, 0) / ultimos30.length).toFixed(1)
+          : '–';
+        // Local mais frequente
+        const contagem = {};
+        ultimos30.forEach(function(r) {
+          (r.locais || []).forEach(function(l) { contagem[l] = (contagem[l] || 0) + 1; });
+        });
+        let topLocal = '–';
+        let max = 0;
+        Object.keys(contagem).forEach(function(k) {
+          if (contagem[k] > max) { max = contagem[k]; topLocal = k; }
+        });
+
+        containerStats.innerHTML =
+          '<div class="stat-card"><span class="stat-num">' + registros.length + '</span><span class="stat-rotulo">Total de registros</span></div>' +
+          '<div class="stat-card"><span class="stat-num">' + media + '</span><span class="stat-rotulo">Dor média (30d)</span></div>' +
+          '<div class="stat-card"><span class="stat-num" style="font-size:1em">' + topLocal + '</span><span class="stat-rotulo">Local mais frequente</span></div>';
+      }
+
+      // -------- Gráfico SVG de barras (últimos 14 dias) --------
+      desenharGrafico(registros);
+
+      // -------- Lista de registros (mais recente primeiro) --------
+      const lista = document.getElementById('container-lista');
+      if (registros.length === 0) {
+        lista.innerHTML = '<div class="lista-vazia">Quando você salvar registros, eles vão aparecer aqui.</div>';
+      } else {
+        const ordenados = registros.slice().sort(function(a, b) { return b.timestamp - a.timestamp; });
+        const html = ordenados.slice(0, 20).map(function(r) {
+          const locaisTxt = (r.locais && r.locais.length) ? r.locais.join(', ') : 'sem locais marcados';
+          const sonoTxt = r.sono ? ' · sono: ' + r.sono : '';
+          const animoTxt = r.animo ? ' · ânimo: ' + r.animo : '';
+          return '<div class="item-registro">' +
+            '<div class="item-bolinha" style="background:' + corPorNivel(r.nivelDor) + '">' + r.nivelDor + '</div>' +
+            '<div class="item-info">' +
+            '<div class="item-data">' + r.data + ' às ' + r.hora + '</div>' +
+            '<div class="item-detalhes">' + locaisTxt + sonoTxt + animoTxt + '</div>' +
+            '</div></div>';
+        }).join('');
+        lista.innerHTML = '<ul class="lista-registros">' + html + '</ul>';
+      }
+    }
+
+    // Desenha o gráfico de barras dos últimos 14 dias usando SVG puro
+    function desenharGrafico(registros) {
+      const container = document.getElementById('container-grafico');
+      if (registros.length === 0) {
+        container.innerHTML = '<div class="grafico-vazio">Sem dados para exibir ainda</div>';
+        return;
+      }
+
+      // Agrupar por dia (média de dor de cada dia)
+      const hoje = new Date();
+      hoje.setHours(0,0,0,0);
+      const dias = [];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date(hoje);
+        d.setDate(d.getDate() - i);
+        dias.push({ data: d, valores: [], textoData: formatarData(d) });
+      }
+      registros.forEach(function(r) {
+        const d = dataParaObjeto(r.data);
+        d.setHours(0,0,0,0);
+        dias.forEach(function(dia) {
+          if (dia.data.getTime() === d.getTime()) dia.valores.push(r.nivelDor);
+        });
+      });
+      dias.forEach(function(dia) {
+        dia.media = dia.valores.length
+          ? dia.valores.reduce(function(s,v){return s+v;}, 0) / dia.valores.length
+          : null;
+      });
+
+      // Montar SVG (largura proporcional ao container, altura fixa)
+      const largura = 440;
+      const altura = 160;
+      const margemBaixo = 24;
+      const margemTopo = 8;
+      const espacoBarra = largura / dias.length;
+      const larguraBarra = espacoBarra * 0.7;
+      const alturaUtil = altura - margemBaixo - margemTopo;
+
+      let svg = '<svg class="grafico-svg" viewBox="0 0 ' + largura + ' ' + altura + '" preserveAspectRatio="xMidYMid meet">';
+      // Linhas de referência (3 níveis)
+      [3, 6, 9].forEach(function(nivel) {
+        const y = margemTopo + alturaUtil - (nivel/10) * alturaUtil;
+        svg += '<line x1="0" y1="' + y + '" x2="' + largura + '" y2="' + y + '" stroke="#E8E1D0" stroke-width="1" stroke-dasharray="2,3"/>';
+      });
+      // Barras
+      dias.forEach(function(dia, i) {
+        const x = i * espacoBarra + (espacoBarra - larguraBarra) / 2;
+        if (dia.media !== null) {
+          const h = (dia.media / 10) * alturaUtil;
+          const y = margemTopo + alturaUtil - h;
+          svg += '<rect x="' + x + '" y="' + y + '" width="' + larguraBarra + '" height="' + h +
+                 '" fill="' + corPorNivel(Math.round(dia.media)) + '" rx="3"/>';
+        }
+        // Rótulo do dia (só dia/mês, abreviado)
+        if (i % 2 === 0 || i === dias.length - 1) {
+          const labelX = x + larguraBarra / 2;
+          const labelY = altura - 6;
+          const dd = String(dia.data.getDate()).padStart(2,'0');
+          const mm = String(dia.data.getMonth()+1).padStart(2,'0');
+          svg += '<text x="' + labelX + '" y="' + labelY + '" font-size="10" fill="#757050" text-anchor="middle" font-family="sans-serif">' + dd + '/' + mm + '</text>';
+        }
+      });
+      svg += '</svg>';
+      container.innerHTML = svg;
+    }
+
+    // ========================================================
+    // TELA 3 — RELATÓRIO PDF
+    // ========================================================
+    let diasRelatorio = 7;
+    document.querySelectorAll('#selecao-periodo .botao-periodo').forEach(function(b) {
+      b.addEventListener('click', function() {
+        document.querySelectorAll('#selecao-periodo .botao-periodo').forEach(function(o){o.classList.remove('ativo');});
+        this.classList.add('ativo');
+        diasRelatorio = parseInt(this.dataset.dias);
+      });
+    });
+
+    document.getElementById('botao-gerar-pdf').addEventListener('click', function() {
+      const todos = carregarRegistros();
+      if (todos.length === 0) {
+        mostrarMensagem('Nenhum registro para gerar', true);
+        return;
+      }
+      const limite = Date.now() - diasRelatorio * 24 * 60 * 60 * 1000;
+      const registros = todos
+        .filter(function(r){ return r.timestamp >= limite; })
+        .sort(function(a,b){ return a.timestamp - b.timestamp; });
+
+      if (registros.length === 0) {
+        mostrarMensagem('Sem registros no período', true);
+        return;
+      }
+
+      const nome = document.getElementById('campo-nome').value.trim() || '(não informado)';
+      const medico = document.getElementById('campo-medico').value.trim();
+
+      gerarPDF(nome, medico, registros, diasRelatorio);
+    });
+
+    function gerarPDF(nome, medico, registros, dias) {
+      // jsPDF está disponível como window.jspdf.jsPDF
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+
+      const margem = 15;
+      let y = margem;
+
+      // ---- CABEÇALHO ----
+      doc.setFillColor(169, 88, 33); // terracota
+      doc.rect(0, 0, 210, 30, 'F');
+      doc.setTextColor(255,255,255);
+      doc.setFontSize(20);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Diário da Dor', margem, 14);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.text('Relatório de acompanhamento da fibromialgia', margem, 22);
+
+      y = 40;
+      doc.setTextColor(45, 42, 36);
+
+      // ---- DADOS DO PACIENTE ----
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text('Paciente:', margem, y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(nome, margem + 22, y);
+      y += 6;
+
+      if (medico) {
+        doc.setFont('helvetica', 'bold');
+        doc.text('Médico(a):', margem, y);
+        doc.setFont('helvetica', 'normal');
+        doc.text(medico, margem + 22, y);
+        y += 6;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('Período:', margem, y);
+      doc.setFont('helvetica', 'normal');
+      const dataInicio = formatarData(new Date(registros[0].timestamp));
+      const dataFim = formatarData(new Date(registros[registros.length-1].timestamp));
+      doc.text(dataInicio + ' a ' + dataFim + '  (últimos ' + dias + ' dias)', margem + 22, y);
+      y += 6;
+
+      doc.setFont('helvetica', 'bold');
+      doc.text('Emitido em:', margem, y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(formatarData(new Date()), margem + 22, y);
+      y += 12;
+
+      // ---- RESUMO ESTATÍSTICO ----
+      doc.setFillColor(239, 231, 216); // bege
+      doc.rect(margem, y, 180, 38, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.setTextColor(169, 88, 33);
+      doc.text('Resumo do período', margem + 4, y + 7);
+
+      doc.setTextColor(45, 42, 36);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+
+      const dorMedia = (registros.reduce(function(s,r){return s+r.nivelDor;},0) / registros.length).toFixed(1);
+      const dorMax = Math.max.apply(null, registros.map(function(r){return r.nivelDor;}));
+      const dorMin = Math.min.apply(null, registros.map(function(r){return r.nivelDor;}));
+
+      // Locais mais frequentes
+      const contagem = {};
+      registros.forEach(function(r) {
+        (r.locais || []).forEach(function(l){ contagem[l] = (contagem[l]||0) + 1; });
+      });
+      const topLocais = Object.keys(contagem)
+        .sort(function(a,b){ return contagem[b] - contagem[a]; })
+        .slice(0,3)
+        .map(function(l){ return l + ' (' + contagem[l] + 'x)'; })
+        .join(', ') || '–';
+
+      // Sono
+      const sonoCont = { mal: 0, razoavel: 0, bem: 0 };
+      registros.forEach(function(r){ if (r.sono) sonoCont[r.sono]++; });
+
+      doc.text('Total de registros: ' + registros.length, margem + 4, y + 14);
+      doc.text('Dor média: ' + dorMedia + ' / 10  (mínima: ' + dorMin + ', máxima: ' + dorMax + ')', margem + 4, y + 20);
+      doc.text('Locais mais frequentes: ' + topLocais, margem + 4, y + 26);
+      doc.text('Sono: ' + sonoCont.mal + ' mal, ' + sonoCont.razoavel + ' razoável, ' + sonoCont.bem + ' bem', margem + 4, y + 32);
+
+      y += 46;
+
+      // ---- TABELA DETALHADA ----
+      doc.setFontSize(12);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(169, 88, 33);
+      doc.text('Registros detalhados', margem, y);
+      y += 6;
+
+      // Cabeçalho da tabela
+      doc.setFillColor(117, 112, 80); // oliva
+      doc.rect(margem, y, 180, 7, 'F');
+      doc.setTextColor(255,255,255);
+      doc.setFontSize(9);
+      doc.text('Data', margem + 2, y + 5);
+      doc.text('Hora', margem + 30, y + 5);
+      doc.text('Dor', margem + 48, y + 5);
+      doc.text('Locais', margem + 60, y + 5);
+      doc.text('Sono', margem + 130, y + 5);
+      doc.text('Ânimo', margem + 152, y + 5);
+      y += 7;
+
+      doc.setTextColor(45, 42, 36);
+      doc.setFont('helvetica', 'normal');
+
+      registros.forEach(function(r, i) {
+        // Quebra de página
+        if (y > 275) {
+          doc.addPage();
+          y = margem;
+        }
+        if (i % 2 === 0) {
+          doc.setFillColor(250, 246, 240); // creme
+          doc.rect(margem, y, 180, 6, 'F');
+        }
+        doc.text(r.data, margem + 2, y + 4);
+        doc.text(r.hora, margem + 30, y + 4);
+        // Cor da dor
+        const cor = corPorNivel(r.nivelDor);
+        const rgb = hexParaRGB(cor);
+        doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+        doc.setFont('helvetica', 'bold');
+        doc.text(String(r.nivelDor), margem + 48, y + 4);
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(45, 42, 36);
+
+        const locaisTexto = (r.locais && r.locais.length) ? r.locais.join(', ') : '–';
+        doc.text(truncar(locaisTexto, 40), margem + 60, y + 4);
+        doc.text(r.sono || '–', margem + 130, y + 4);
+        doc.text(r.animo || '–', margem + 152, y + 4);
+        y += 6;
+      });
+
+      // ---- RODAPÉ ----
+      const totalPaginas = doc.internal.getNumberOfPages();
+      for (let p = 1; p <= totalPaginas; p++) {
+        doc.setPage(p);
+        doc.setFontSize(8);
+        doc.setTextColor(117, 112, 80);
+        doc.text('Diário da Dor · Página ' + p + ' de ' + totalPaginas + ' · Gerado em ' + formatarData(new Date()),
+                 105, 290, { align: 'center' });
+      }
+
+      // Salvar
+      const nomeArquivo = 'diario-da-dor_' + formatarData(new Date()).replace(/\//g,'-') + '.pdf';
+      doc.save(nomeArquivo);
+      mostrarMensagem('✓ PDF gerado!');
+    }
+
+    function hexParaRGB(hex) {
+      const n = parseInt(hex.replace('#',''), 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    function truncar(s, max) {
+      return s.length > max ? s.slice(0, max - 1) + '…' : s;
+    }
+
+    // ========================================================
+    // BOTÕES AUXILIARES — dados de exemplo e limpar
+    // ========================================================
+    document.getElementById('botao-dados-exemplo').addEventListener('click', function() {
+      if (carregarRegistros().length > 0) {
+        if (!confirm('Já existem registros. Adicionar 14 dias de exemplo?')) return;
+      }
+      const exemplos = [];
+      const locais = locaisDeDor;
+      const sonos = ['mal','razoavel','bem'];
+      const animos = ['dificil','neutro','melhor'];
+      for (let i = 13; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        d.setHours(8 + Math.floor(Math.random()*10), Math.floor(Math.random()*60));
+        // Variação realista de dor (média 6, com altos e baixos)
+        const baseDia = 4 + Math.floor(Math.random() * 5);
+        const numLocais = 2 + Math.floor(Math.random() * 3);
+        const locaisAleatorios = [];
+        for (let j = 0; j < numLocais; j++) {
+          const l = locais[Math.floor(Math.random() * locais.length)];
+          if (locaisAleatorios.indexOf(l) === -1) locaisAleatorios.push(l);
+        }
+        exemplos.push({
+          data: formatarData(d),
+          hora: String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0'),
+          timestamp: d.getTime(),
+          nivelDor: baseDia,
+          locais: locaisAleatorios,
+          sono: sonos[Math.floor(Math.random()*3)],
+          animo: animos[Math.floor(Math.random()*3)]
+        });
+      }
+      const atual = carregarRegistros();
+      salvarRegistros(atual.concat(exemplos));
+      mostrarMensagem('✓ 14 dias de exemplo adicionados');
+    });
+
+    document.getElementById('botao-limpar').addEventListener('click', function() {
+      if (confirm('Tem certeza que quer apagar TODOS os registros? Esta ação não pode ser desfeita.')) {
+        localStorage.removeItem(CHAVE_STORAGE);
+        mostrarMensagem('✓ Registros apagados');
+        renderizarHistorico();
+      }
+    });
+
+    // ========================================================
+    // PWA — registrar service worker (para instalação no celular)
+    // ========================================================
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function() {
+        navigator.serviceWorker.register('service-worker.js')
+          .then(function() { console.log('Service worker registrado.'); })
+          .catch(function(err) { console.log('Service worker não pôde registrar:', err); });
+      });
+    }
+  </script>
+</body>
+</html>

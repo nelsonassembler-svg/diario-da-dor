@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Fundo arredondado com gradiente das cores do app -->
+  <defs>
+    <linearGradient id="fundo" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A95821"/>
+      <stop offset="100%" stop-color="#C98A42"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="96" fill="url(#fundo)"/>
+
+  <!-- Caderno (símbolo de diário) -->
+  <rect x="120" y="100" width="272" height="320" rx="20" fill="#FAF6F0"/>
+  <!-- Lombada do caderno -->
+  <rect x="120" y="100" width="36" height="320" rx="20" fill="#757050"/>
+
+  <!-- Linhas do caderno -->
+  <line x1="180" y1="170" x2="360" y2="170" stroke="#EFE7D8" stroke-width="4"/>
+  <line x1="180" y1="210" x2="360" y2="210" stroke="#EFE7D8" stroke-width="4"/>
+  <line x1="180" y1="250" x2="360" y2="250" stroke="#EFE7D8" stroke-width="4"/>
+  <line x1="180" y1="290" x2="360" y2="290" stroke="#EFE7D8" stroke-width="4"/>
+  <line x1="180" y1="330" x2="360" y2="330" stroke="#EFE7D8" stroke-width="4"/>
+
+  <!-- Coração (símbolo de cuidado/saúde) sobre o caderno -->
+  <path d="M 256 280
+           C 256 240, 220 220, 200 240
+           C 180 260, 200 300, 256 360
+           C 312 300, 332 260, 312 240
+           C 292 220, 256 240, 256 280 Z"
+        fill="#A95821" opacity="0.9"/>
+</svg>
